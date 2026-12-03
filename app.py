@@ -509,31 +509,40 @@ if not st.session_state["logged_in"]:
             display: none !important; visibility: hidden !important;
         }}
         .magis-hud-container {{
-            position: absolute; top: 2.2vh; left: 0; width: 100%;
+            position: absolute; top: 1.1vh; left: 0; width: 100%;
             display: flex; flex-direction: column; align-items: center;
             z-index: 10; pointer-events: none;
         }}
-        .magis-hud-row {{ display: flex; align-items: center; gap: 14px; justify-content: center; }}
-        .magis-logo-hud {{ width: 64px; filter: drop-shadow(0 0 12px rgba(124, 194, 66, 0.8)); }}
+        .magis-hud-row {{ display: flex; align-items: center; gap: 12px; justify-content: center; }}
+        .magis-logo-hud {{ width: 46px; filter: drop-shadow(0 0 12px rgba(124, 194, 66, 0.85)); }}
         .magis-title {{
-            font-size: 2.6rem; font-weight: 900; color: #7CC242;
-            text-shadow: 0 0 15px rgba(124, 194, 66, 0.8);
-            margin: 0; padding: 0; line-height: 1.05;
+            font-size: 2.15rem; font-weight: 900; color: #7CC242;
+            text-shadow: 0 0 15px rgba(124, 194, 66, 0.85);
+            margin: 0; padding: 0; line-height: 1.0; letter-spacing: 1.5px;
         }}
         .magis-subtitle {{
-            font-size: 0.84rem; color: #CBD5E1; letter-spacing: 0.9px; font-weight: 400;
-            margin: 4px 0 0 0; text-align: center;
-            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+            font-size: 0.76rem; color: #CBD5E1; letter-spacing: 0.8px; font-weight: 400;
+            margin: 3px 0 0 0; text-align: center;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
         }}
         [data-testid="stForm"] {{
             background: rgba(4, 28, 44, 0.45) !important;
             backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
             border: 1px solid rgba(124, 194, 66, 0.35) !important;
-            border-radius: 28px !important; padding: 1.8rem !important;
+            border-radius: 26px !important; padding: 1.65rem 1.5rem !important;
             box-shadow: 0 0 40px rgba(0, 87, 168, 0.6) !important;
         }}
-        [data-testid="stForm"] button {{ font-weight: 700; transition: all 0.2s ease-in-out; }}
-        [data-testid="stForm"] button:hover {{ transform: scale(1.04); box-shadow: 0 0 28px rgba(56, 189, 248, 0.75) !important; }}
+        @keyframes petirBlink {{
+            0%, 100% {{ box-shadow: 0 0 6px rgba(255, 140, 0, 0.35); border-color: rgba(255, 140, 0, 0.55); color: #FFFFFF; }}
+            10%, 12%, 14% {{ box-shadow: 0 0 20px rgba(255, 165, 0, 1), 0 0 36px rgba(255, 69, 0, 0.75) inset; border-color: #FF8C00; color: #FFD700; text-shadow: 0 0 10px #FF8C00; }}
+            11%, 13% {{ box-shadow: none; border-color: rgba(255, 140, 0, 0.35); }}
+            50% {{ box-shadow: 0 0 15px rgba(255, 140, 0, 0.6); border-color: rgba(255, 165, 0, 0.8); }}
+        }}
+        [data-testid="stForm"] button {{
+            animation: petirBlink 3s infinite; font-weight: 700; transition: all 0.2s ease-in-out;
+            background: rgba(10, 26, 46, 0.85) !important;
+        }}
+        [data-testid="stForm"] button:hover {{ transform: scale(1.04); box-shadow: 0 0 30px rgba(255, 165, 0, 0.9) !important; }}
         .app-footer {{
             position: fixed; bottom: 0; left: 0; width: 100%;
             margin-top: 0 !important; border: none !important;
@@ -554,17 +563,17 @@ if not st.session_state["logged_in"]:
         """, unsafe_allow_html=True)
 
     st.markdown("<div style='height: 41vh;'></div>", unsafe_allow_html=True)
-    _, col_c, _ = st.columns([2.2, 2.5, 1.3])
+    _, col_c, _ = st.columns([1.5, 1.0, 1.5])
     with col_c:
         with st.form("login_form"):
             st.markdown(
-                "<p style='text-align:center; font-size:0.85rem; color:#A3C4DC; margin-bottom:10px;'>"
-                "🔐 Login MAGHES Publik — GIS Command Center</p>",
+                "<p style='text-align:center; font-size:0.82rem; color:#A3C4DC; margin-bottom:10px;'>"
+                "🔐 Login MAGHES Publik</p>",
                 unsafe_allow_html=True,
             )
             u_in = st.text_input("Username", placeholder="Masukkan Username UP3 / Admin", label_visibility="collapsed")
             p_in = st.text_input("Password", type="password", placeholder="Masukkan Password", label_visibility="collapsed")
-            submitted = st.form_submit_button("⚡ Masuk ke MAGHES", use_container_width=True, type="primary")
+            submitted = st.form_submit_button("⚡ Masuk ke MAGHES ⚡", use_container_width=True)
             if submitted:
                 account = authenticate(USERS_DB, u_in.strip(), p_in)
                 if account:
