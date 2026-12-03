@@ -24,6 +24,7 @@ from viewer_remote_qa import (
     render_remote_qa_portal,
 )
 from viewer_report import render_report
+from viewer_monitoring import render_monthly_monitoring
 from viewer_submissions import month_label, render_submission_portal, table_month
 from viewer_up3_hub import (
     UP3_PROFILES,
@@ -610,7 +611,7 @@ has_remote_pilot = bool(remote_pilot_schemas)
 menu_options = ["🏠 Menu Utama"]
 if has_remote_pilot:
     menu_options.append("🚀 Verifikasi Mandiri")
-menu_options.extend(["📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"])
+menu_options.extend(["📊 Monitoring Bulanan", "📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"])
 
 pending_view = st.session_state.pop("pub_next_view", None)
 if pending_view in menu_options:
@@ -753,9 +754,25 @@ if st.session_state.pop("pub_open_up3_modal", False):
         allowed_schemas=allowed_up3_schemas,
     )
 
-# 1. MENU UTAMA (2-Card Hub persis Intranet)
+# 1. MENU UTAMA (3-Card Hub persis Intranet)
 if menu == "🏠 Menu Utama":
     render_public_mode_hub(LOGO_B64, allowed_up3_schemas, has_remote_pilot)
+    render_footer("validator")
+    st.stop()
+
+# 1B. MONITORING BULANAN UPLOAD & VERIFIKASI
+if menu == "📊 Monitoring Bulanan":
+    render_up3_hero_banner(active_schema, LOGO_B64)
+    nav1, nav2, _ = st.columns([1.3, 1.6, 3])
+    with nav1:
+        if st.button("🧭 Menu Utama", use_container_width=True, key="mon_nav_home"):
+            st.session_state["pub_next_view"] = "🏠 Menu Utama"
+            st.rerun()
+    with nav2:
+        if st.button("📋 Buka Rapor Verifikasi", use_container_width=True, key="mon_nav_rep"):
+            st.session_state["pub_next_view"] = "📋 Lihat Verifikasi"
+            st.rerun()
+    render_monthly_monitoring(engine, current_role, allowed_up3_schemas)
     render_footer("validator")
     st.stop()
 

@@ -686,7 +686,7 @@ def render_public_mode_hub(logo_b64: str, allowed_schemas: list, has_remote_pilo
     </style>
     """, unsafe_allow_html=True)
 
-    c1, c2 = st.columns(2, gap="large")
+    c1, c2, c3 = st.columns(3, gap="medium")
     with c1:
         if has_remote_pilot:
             st.markdown("""
@@ -762,4 +762,29 @@ def render_public_mode_hub(logo_b64: str, allowed_schemas: list, has_remote_pilo
         if st.button("🗺️ Pilih Wilayah UP3 & Lihat Rapor →", key="pub_hub_btn_verif", type="primary", use_container_width=True):
             st.session_state["pub_next_view"] = "📋 Lihat Verifikasi"
             st.session_state["pub_open_up3_modal"] = True
+            st.rerun()
+
+    with c3:
+        st.markdown("""
+        <div class="val-hub-card">
+            <div>
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <div class="val-hub-icon">📊</div>
+                    <span class="val-hub-code">MODE-03 // MONTHLY MONITOR</span>
+                </div>
+                <div class="val-hub-title">Monitoring Bulanan Upload &amp; Verifikasi</div>
+                <p class="val-hub-desc">
+                    Pantau secara transparan dan spesifik per bulan tabel mana yang sudah diupload di QGIS &amp;
+                    sudah diverifikasi, sudah diupload tapi belum diverifikasi, maupun belum diupload se-Jateng.
+                </p>
+            </div>
+            <div class="val-hub-tags">
+                <span class="val-hub-tag">🗂️ Matriks 12 UP3 × Layer</span>
+                <span class="val-hub-tag">📈 Grafik Progres Bulanan</span>
+                <span class="val-hub-tag">⬇️ Export Rekap CSV</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.button("📊 Buka Monitoring Bulanan →", key="pub_hub_btn_monitor", type="primary", use_container_width=True):
+            st.session_state["pub_next_view"] = "📊 Monitoring Bulanan"
             st.rerun()
