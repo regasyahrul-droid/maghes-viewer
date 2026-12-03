@@ -58,8 +58,12 @@ def detail_table(rows, key, filename):
         st.info('Rincian record tidak tersimpan pada laporan ini.')
         return
     visible = frame.drop(columns=['geom_wkt'], errors='ignore')
-    st.dataframe(visible, use_container_width=True, hide_index=True)
-    st.download_button('Download CSV (Excel)', visible.to_csv(index=False).encode('utf-8-sig'),
+    if len(visible) > 2000:
+        st.caption(f'Menampilkan 2.000 baris pertama dari {len(visible):,} baris agar halaman tetap ringan. Tombol Download memuat seluruh data.')
+        st.dataframe(visible.head(2000), use_container_width=True, hide_index=True)
+    else:
+        st.dataframe(visible, use_container_width=True, hide_index=True)
+    st.download_button('⬇️ Download CSV (Excel)', visible.to_csv(index=False).encode('utf-8-sig'),
                        filename, 'text/csv', key=key)
 
 
@@ -147,13 +151,45 @@ def render_report(record, render_card, legacy_errors=None):
     if 'detail_error' in errors and 'detail_anomali' not in errors:
         errors = errors.rename(columns={'detail_error': 'detail_anomali'})
     if snapshot:
-        st.caption(f"Verifikator: {snapshot.get('run_by', '—')} · Waktu verifikasi: {snapshot.get('run_at', '—')}")
+        st.caption(f"Verifikator: **{snapshot.get('run_by', '—')}** · Waktu verifikasi: **{snapshot.get('run_at', '—')}**")
     else:
         st.warning('Laporan lama belum memuat seluruh rincian intranet. Rincian yang sudah dipublikasikan tetap ditampilkan.')
+    refs_top = snapshot.get('spatial', {}).get('reference_config')
+    if refs_top:
+        with st.expander('🗂️ Acuan utama dan pendukung yang digunakan pada hasil ini'):
+            for source in refs_top.get('sources', []):
+                suffix = ' — description saja' if str(source.get('schema', '')).lower() in ('mas_8', 'mas8') else ''
+                st.write(f"• `{source['schema']}.{source['table']}`{suffix}")
+            for kind, sources in refs_top.get('support_sources', {}).items():
+                st.write(f'**Pendukung {kind}:**')
+                for source in sources:
+                    st.write(f"• `{source['schema']}.{source['table']}`")
     notes = recap.get('_qa_checks', [])
     if notes:
         st.warning('Verifikasi selesai dengan catatan. Sebagian pemeriksaan belum tersedia dan skor terkait belum dapat dihitung.')
         st.dataframe(pd.DataFrame(notes), use_container_width=True, hide_index=True)
+
+    # ── 4 SCORECARD GLASSMORPHISM SEJAJAR (Persis MAGHES Intranet) ──
+    structure_top = pd.DataFrame(snapshot.get('structure') or unpack(record.get('hasil_struktur'), []))
+    if not structure_top.empty and 'status' in structure_top:
+        total_struct = len(structure_top)
+        valid_struct = int(structure_top['status'].eq('OK').sum())
+        score_struct = (valid_struct / total_struct * 100.0) if total_struct else None
+        struct_detail = f'{valid_struct:,} / {total_struct:,} Kolom Valid'
+    else:
+        score_struct = None
+        struct_detail = 'Data struktur belum tersedia'
+
+    hc1, hc2, hc3, hc4 = st.columns(4)
+    with hc1:
+        st.markdown(render_card('Kesehatan Total', record.get('score_overall'), detail='Rata-rata 3 dimensi QA/QC', compact=True), unsafe_allow_html=True)
+    with hc2:
+        st.markdown(render_card('Struktur Kolom', score_struct, detail=struct_detail, compact=True), unsafe_allow_html=True)
+    with hc3:
+        st.markdown(render_card('Kualitas Atribut', record.get('score_attr'), detail='Validitas nilai & konsistensi atribut', compact=True), unsafe_allow_html=True)
+    with hc4:
+        st.markdown(render_card('Validitas Spasial', record.get('score_spas'), detail='Topologi jaringan & duplikasi', compact=True), unsafe_allow_html=True)
+
     tabs = st.tabs(['📈 Rekapitulasi Aset', '📐 Struktur Kolom', '📊 Kualitas Atribut',
                     '🌐 Spasial & Duplikat', '📋 Error Log Terpadu'])
     with tabs[0]:
@@ -245,14 +281,5 @@ def render_report(record, render_card, legacy_errors=None):
                             map_style='light'))
             if snapshot.get('geometry_note'):
                 st.warning(snapshot['geometry_note'])
-    refs = snapshot.get('spatial', {}).get('reference_config')
-    if refs:
-        with st.expander('Acuan dan layer pendukung yang digunakan'):
-            for source in refs.get('sources', []):
-                st.write(f"{source['schema']}.{source['table']}")
-            for kind, sources in refs.get('support_sources', {}).items():
-                st.write(f'Pendukung {kind}')
-                for source in sources:
-                    st.write(f"{source['schema']}.{source['table']}")
 
 
