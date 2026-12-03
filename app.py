@@ -36,6 +36,7 @@ BG_VALIDATOR_B64 = load_b64(BG_VALIDATOR_PATH)
 # ==========================================
 from viewer_auth import load_accounts, authenticate
 from viewer_submissions import render_submission_portal, table_month, month_label
+from viewer_remote_qa import allowed_remote_schemas, render_remote_qa_portal
 
 UP3_NAMES = {
     "cilacap_5221": "Cilacap (5221)",
@@ -429,9 +430,14 @@ else:
 
         st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
 
+        menu_options = (
+            ["🚀 Verifikasi Mandiri", "📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"]
+            if allowed_remote_schemas(current_role, user_schema)
+            else ["📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"]
+        )
         menu = st.radio(
             "Menu MAGHES",
-            ["📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"],
+            menu_options,
             key="maghes_public_menu",
         )
         st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
@@ -550,6 +556,11 @@ else:
 
     if not engine:
         st.error("Database publik belum dikonfigurasi.")
+        st.stop()
+
+    if menu == "🚀 Verifikasi Mandiri":
+        render_remote_qa_portal(engine, db_user, current_role, user_schema)
+        render_footer()
         st.stop()
 
     if menu == "📨 Ajukan Verifikasi":
