@@ -509,20 +509,21 @@ if not st.session_state["logged_in"]:
             display: none !important; visibility: hidden !important;
         }}
         .magis-hud-container {{
-            position: absolute; top: 5vh; left: 0; width: 100%;
+            position: absolute; top: 2.2vh; left: 0; width: 100%;
             display: flex; flex-direction: column; align-items: center;
             z-index: 10; pointer-events: none;
         }}
-        .magis-hud-row {{ display: flex; align-items: center; gap: 15px; justify-content: center; }}
-        .magis-logo-hud {{ width: 90px; filter: drop-shadow(0 0 12px rgba(124, 194, 66, 0.8)); position: relative; top: -40px; left: 100px; }}
+        .magis-hud-row {{ display: flex; align-items: center; gap: 14px; justify-content: center; }}
+        .magis-logo-hud {{ width: 64px; filter: drop-shadow(0 0 12px rgba(124, 194, 66, 0.8)); }}
         .magis-title {{
-            font-size: 3.2rem; font-weight: 900; color: #7CC242;
+            font-size: 2.6rem; font-weight: 900; color: #7CC242;
             text-shadow: 0 0 15px rgba(124, 194, 66, 0.8);
-            margin: 0; padding: 0; line-height: 1.1; position: relative; top: -70px; left: 110px;
+            margin: 0; padding: 0; line-height: 1.05;
         }}
         .magis-subtitle {{
-            font-size: 0.85rem; color: #A3C4DC; letter-spacing: 1px; font-weight: 300;
-            margin: 2px 0 0 0; position: relative; top: -90px; left: -25px;
+            font-size: 0.84rem; color: #CBD5E1; letter-spacing: 0.9px; font-weight: 400;
+            margin: 4px 0 0 0; text-align: center;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
         }}
         [data-testid="stForm"] {{
             background: rgba(4, 28, 44, 0.45) !important;
@@ -565,7 +566,7 @@ if not st.session_state["logged_in"]:
             p_in = st.text_input("Password", type="password", placeholder="Masukkan Password", label_visibility="collapsed")
             submitted = st.form_submit_button("⚡ Masuk ke MAGHES", use_container_width=True, type="primary")
             if submitted:
-                account = authenticate(u_in.strip(), p_in, USERS_DB)
+                account = authenticate(USERS_DB, u_in.strip(), p_in)
                 if account:
                     st.session_state["logged_in"] = True
                     st.session_state["username"] = u_in.strip()
