@@ -27,7 +27,12 @@ from sqlalchemy import bindparam, text
 
 from viewer_submissions import month_label, table_month
 
-DEFAULT_REMOTE_PILOT_SCHEMAS = ("cilacap_5221", "sukoharjo_5223")
+DEFAULT_REMOTE_PILOT_SCHEMAS = (
+    "cilacap_5221", "grobogan_5222", "klaten_5219", "kudus_5211",
+    "magelang_5214", "pekalongan_5220", "purwokerto_5215", "salatiga_5218",
+    "semarang_5217", "sukoharjo_5223", "surakarta_5212", "tegal_5216",
+    "up2d_5226",
+)
 DEFAULT_PUBLIC_APP_URL = "https://maghes-validator.streamlit.app"
 HEAVY_LAYERS = {"pelanggan_app", "stltr", "sr", "pelanggan", "app"}
 SCHEMA_RE = re.compile(r"^[a-z]+_[0-9]{4}$")
@@ -461,7 +466,7 @@ def _render_live_jobs_panel(engine, schemas: list[str]):
 
 
 def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
-    st.markdown("### 🚀 Verifikasi Mandiri (Pilot Cilacap & Sukoharjo)")
+    st.markdown("### 🚀 Verifikasi Mandiri — PLN UID Jawa Tengah")
     st.caption(
         "UP3 wajib mengajukan izin verifikasi mandiri terlebih dahulu. Begitu **Tim UID menyetujui lewat email (1-klik)**, "
         "server intranet PLN (`10.4.2.6`) otomatis menjalankan verifikasi QA/QC dan menerbitkan rapornya ke menu **Lihat Verifikasi**."
@@ -470,8 +475,8 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
     schemas = allowed_remote_schemas(role, user_schema)
     if not schemas:
         st.info(
-            "Fitur **Verifikasi Mandiri** saat ini masih dalam tahap *pilot* khusus **UP3 Cilacap (`cilacap_5221`)** "
-            "dan **UP3 Sukoharjo (`sukoharjo_5223`)**. Silakan gunakan menu **Ajukan Verifikasi**."
+            "Akun ini belum memiliki penugasan wilayah UP3 untuk fitur **Verifikasi Mandiri**. "
+            "Hubungi Tim Expertise GIS UID Jateng."
         )
         return
 
@@ -482,7 +487,7 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
         _render_admin_approval_queue(engine, schemas, username)
 
     selected_schema = (
-        st.selectbox("1. Pilih UP3 (Pilot)", schemas, key="remote_qa_schema")
+        st.selectbox("1. Pilih UP3", schemas, key="remote_qa_schema")
         if len(schemas) > 1
         else schemas[0]
     )

@@ -611,7 +611,10 @@ has_remote_pilot = bool(remote_pilot_schemas)
 menu_options = ["🗺️ Galeri Wilayah UP3", "🏠 Menu UP3"]
 if has_remote_pilot:
     menu_options.append("🚀 Verifikasi Mandiri")
-menu_options.extend(["📊 Monitoring Bulanan", "📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"])
+menu_options.append("📊 Monitoring Bulanan")
+if not has_remote_pilot or current_role == "admin":
+    menu_options.append("📨 Ajukan Verifikasi")
+menu_options.append("📋 Lihat Verifikasi")
 
 pending_view = st.session_state.pop("pub_next_view", None)
 if pending_view in menu_options:
