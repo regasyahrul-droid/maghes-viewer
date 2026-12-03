@@ -64,7 +64,7 @@ def _fmt_wib(ts) -> str:
 def load_monitoring_data(_engine) -> tuple[pd.DataFrame, pd.DataFrame]:
     cat_df = pd.read_sql(
         text(
-            "SELECT schema_name, table_name, layer_type, row_count, last_verified_at, last_verified_by, synced_at "
+            "SELECT schema_name, table_name, layer_type, row_count, length_kms, last_verified_at, last_verified_by, synced_at "
             "FROM public.maghes_table_catalog "
             "ORDER BY schema_name, table_name DESC"
         ),
@@ -273,6 +273,7 @@ def render_monthly_monitoring(engine, current_role: str, allowed_schemas: list[s
             "Nama Tabel QGIS": detail_df["table_name"],
             "Layer": detail_df["layer_type"].fillna("unknown").astype(str).str.upper(),
             "Record": detail_df["record_eff"],
+            "Panjang (KMS)": detail_df["length_kms"].map(lambda v: f"{float(v):,.2f} kms" if pd.notna(v) and float(v) > 0 else "—"),
             "Skor (%)": detail_df["score_overall"].map(lambda v: f"{float(v):.1f}%" if pd.notna(v) else "—"),
             "Terakhir Diverifikasi": detail_df["published_at"].fillna(detail_df["last_verified_at"]).map(_fmt_wib),
             "Verifikator": detail_df["last_verified_by"].fillna("—"),
