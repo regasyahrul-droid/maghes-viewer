@@ -137,7 +137,10 @@ def render_monthly_monitoring(engine, current_role: str, allowed_schemas: list[s
         st.warning("Belum ada tabel bulanan (format YYYYMM_ADD_...) yang terdeteksi.")
         return
 
-    # Filter bar
+    # Filter bar (Strict RBAC: UP3 hanya boleh lihat unit penugasannya sendiri; Admin lihat semua 12 UP3)
+    is_admin = str(current_role).lower() == "admin"
+    user_allowed = [s for s in allowed_schemas if s] or []
+
     f1, f2, f3 = st.columns([1.4, 1.6, 1.4])
     with f1:
         selected_month = st.selectbox(
@@ -148,11 +151,16 @@ def render_monthly_monitoring(engine, current_role: str, allowed_schemas: list[s
             key="mon_month_select",
         )
     with f2:
-        scope_opts = ["🌐 Semua 12 UP3 (Se-Jateng)"]
-        if current_role != "admin" and allowed_schemas:
-            scope_opts.append(f"🏢 Hanya Unit Saya ({_up3_short(allowed_schemas[0])})")
-        scope_opts += [f"🏢 {_up3_short(s)}" for s in MONITOR_UP3_ORDER]
-        selected_scope = st.selectbox("🏢 Cakupan Wilayah", scope_opts, index=0, key="mon_scope_select")
+        if is_admin:
+            scope_opts = ["🌐 Semua 12 UP3 (Se-Jateng)"] + [f"🏢 {_up3_short(s)}" for s in MONITOR_UP3_ORDER]
+            selected_scope = st.selectbox("🏢 Cakupan Wilayah", scope_opts, index=0, key="mon_scope_select")
+        elif len(user_allowed) > 1:
+            scope_opts = [f"🌐 Semua Unit Tugas ({len(user_allowed)} UP3)"] + [f"🏢 {_up3_short(s)}" for s in user_allowed]
+            selected_scope = st.selectbox("🏢 Cakupan Wilayah", scope_opts, index=0, key="mon_scope_select")
+        else:
+            unit_lbl = _up3_short(user_allowed[0]) if user_allowed else "Unit Penugasan"
+            selected_scope = f"🏢 {unit_lbl}"
+            st.selectbox("🏢 Wilayah Kerja (Terkunci)", [selected_scope], index=0, disabled=True, key="mon_scope_locked")
     with f3:
         status_filter = st.selectbox(
             "🔎 Filter Status Rincian",
@@ -163,14 +171,19 @@ def render_monthly_monitoring(engine, current_role: str, allowed_schemas: list[s
 
     month_df = merged[merged["bulan"] == selected_month].copy()
 
-    # Determine UP3 list for scope
-    if selected_scope.startswith("🌐"):
-        target_schemas = list(MONITOR_UP3_ORDER)
-    elif selected_scope.startswith("🏢 Hanya Unit Saya"):
-        target_schemas = list(allowed_schemas)
+    # Determine UP3 list for scope (strictly enforced by RBAC)
+    if is_admin:
+        if selected_scope.startswith("🌐"):
+            target_schemas = list(MONITOR_UP3_ORDER)
+        else:
+            matched = [s for s in MONITOR_UP3_ORDER if _up3_short(s) in selected_scope]
+            target_schemas = matched or list(MONITOR_UP3_ORDER)
     else:
-        matched = [s for s in MONITOR_UP3_ORDER if _up3_short(s) in selected_scope]
-        target_schemas = matched or list(MONITOR_UP3_ORDER)
+        if selected_scope.startswith("🌐"):
+            target_schemas = list(user_allowed)
+        else:
+            matched = [s for s in user_allowed if _up3_short(s) in selected_scope]
+            target_schemas = matched or list(user_allowed)
 
     scoped_df = month_df[month_df["schema_name"].isin(target_schemas)].copy()
 
