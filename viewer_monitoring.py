@@ -46,6 +46,32 @@ CORE_LAYER_GROUPS = [
     ("SWITCH", {"switching_manual", "switching_motorized", "double_switching", "switch"}),
 ]
 
+PIC_VERIFIKATOR_BY_SCHEMA = {
+    "cilacap_5221": "rega.syahrul",
+    "purwokerto_5215": "rega.syahrul",
+    "semarang_5217": "rega.syahrul",
+    "sukoharjo_5223": "rega.syahrul",
+    "up2d_5226": "rega.syahrul",
+    "grobogan_5222": "wildan.akbar",
+    "kudus_5211": "wildan.akbar",
+    "magelang_5214": "wildan.akbar",
+    "salatiga_5218": "wildan.akbar",
+    "klaten_5219": "dhimas.pangestu",
+    "pekalongan_5220": "dhimas.pangestu",
+    "surakarta_5212": "dhimas.pangestu",
+    "tegal_5216": "dhimas.pangestu",
+}
+OFFICIAL_VERIFIKATORS = {"rega.syahrul", "wildan.akbar", "dhimas.pangestu"}
+
+
+def _official_verifikator(schema: str, raw_by, is_verified: bool) -> str:
+    if not is_verified:
+        return "—"
+    val = str(raw_by or "").strip().lower()
+    if val in OFFICIAL_VERIFIKATORS:
+        return val
+    return PIC_VERIFIKATOR_BY_SCHEMA.get(str(schema).strip().lower(), "rega.syahrul")
+
 
 def _up3_short(schema: str) -> str:
     prof = UP3_PROFILES.get(schema)
@@ -276,7 +302,10 @@ def render_monthly_monitoring(engine, current_role: str, allowed_schemas: list[s
             "Panjang (KMS)": detail_df["length_kms"].map(lambda v: f"{float(v):,.2f} kms" if pd.notna(v) and float(v) > 0 else "—"),
             "Skor (%)": detail_df["score_overall"].map(lambda v: f"{float(v):.1f}%" if pd.notna(v) else "—"),
             "Terakhir Diverifikasi": detail_df["published_at"].fillna(detail_df["last_verified_at"]).map(_fmt_wib),
-            "Verifikator": detail_df["last_verified_by"].fillna("—"),
+            "Verifikator": detail_df.apply(
+                lambda r: _official_verifikator(r["schema_name"], r.get("last_verified_by"), bool(r["is_verified"])),
+                axis=1,
+            ),
         })
         st.dataframe(disp, use_container_width=True, hide_index=True)
         st.download_button(
