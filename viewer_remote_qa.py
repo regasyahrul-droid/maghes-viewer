@@ -27,12 +27,7 @@ from sqlalchemy import bindparam, text
 
 from viewer_submissions import month_label, table_month
 
-DEFAULT_REMOTE_PILOT_SCHEMAS = (
-    "cilacap_5221", "grobogan_5222", "klaten_5219", "kudus_5211",
-    "magelang_5214", "pekalongan_5220", "purwokerto_5215", "salatiga_5218",
-    "semarang_5217", "sukoharjo_5223", "surakarta_5212", "tegal_5216",
-    "up2d_5226",
-)
+DEFAULT_REMOTE_PILOT_SCHEMAS = ("semarang_5217",)
 DEFAULT_PUBLIC_APP_URL = "https://maghes-validator.streamlit.app"
 HEAVY_LAYERS = {"pelanggan_app", "stltr", "sr", "pelanggan", "app"}
 SCHEMA_RE = re.compile(r"^[a-z]+_[0-9]{4}$")
@@ -466,17 +461,17 @@ def _render_live_jobs_panel(engine, schemas: list[str]):
 
 
 def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
-    st.markdown("### 🚀 Verifikasi Mandiri — PLN UID Jawa Tengah")
+    st.markdown("### 🚀 Verifikasi Mandiri — UP3 Semarang (5217)")
     st.caption(
-        "UP3 wajib mengajukan izin verifikasi mandiri terlebih dahulu. Begitu **Tim UID menyetujui lewat email (1-klik)**, "
+        "UP3 Semarang wajib mengajukan izin verifikasi mandiri terlebih dahulu. Begitu **Tim UID menyetujui lewat email (1-klik)**, "
         "server intranet PLN (`10.4.2.6`) otomatis menjalankan verifikasi QA/QC dan menerbitkan rapornya ke menu **Lihat Verifikasi**."
     )
 
     schemas = allowed_remote_schemas(role, user_schema)
     if not schemas:
         st.info(
-            "Akun ini belum memiliki penugasan wilayah UP3 untuk fitur **Verifikasi Mandiri**. "
-            "Hubungi Tim Expertise GIS UID Jateng."
+            "Fitur **Verifikasi Mandiri** saat ini sementara di-pause untuk unit lain dan hanya aktif khusus **UP3 Semarang (`semarang_5217`)**. "
+            "Silakan gunakan menu **Ajukan Verifikasi**."
         )
         return
 
