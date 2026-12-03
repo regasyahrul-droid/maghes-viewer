@@ -273,6 +273,11 @@ def render_card(title, score):
 # ══════════════════════════════════════
 # HALAMAN LOGIN (Belum Login)
 # ══════════════════════════════════════
+if st.query_params.get("qa_action") and st.query_params.get("job_id"):
+    inject_css()
+    if handle_email_approval_link(get_public_engine()):
+        st.stop()
+
 if not st.session_state["logged_in"]:
     if BG_B64:
         st.markdown(f"""
