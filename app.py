@@ -582,7 +582,7 @@ if not st.session_state["logged_in"]:
                     st.session_state["username"] = u_in.strip()
                     st.session_state["role"] = account["role"]
                     st.session_state["schema"] = account["schema"]
-                    st.session_state["pub_next_view"] = "🏠 Menu Utama"
+                    st.session_state["pub_next_view"] = "🗺️ Galeri Wilayah UP3"
                     st.rerun()
                 else:
                     st.error("Username atau password tidak cocok, atau akun publik belum dikonfigurasi.")
@@ -608,7 +608,7 @@ remote_pilot_schemas = allowed_remote_schemas(current_role, user_schema)
 has_remote_pilot = bool(remote_pilot_schemas)
 
 # Process deferred navigation BEFORE widgets are instantiated
-menu_options = ["🏠 Menu Utama"]
+menu_options = ["🗺️ Galeri Wilayah UP3", "🏠 Menu UP3"]
 if has_remote_pilot:
     menu_options.append("🚀 Verifikasi Mandiri")
 menu_options.extend(["📊 Monitoring Bulanan", "📨 Ajukan Verifikasi", "📋 Lihat Verifikasi"])
@@ -617,7 +617,7 @@ pending_view = st.session_state.pop("pub_next_view", None)
 if pending_view in menu_options:
     st.session_state["maghes_public_menu"] = pending_view
 elif st.session_state.get("maghes_public_menu") not in menu_options:
-    st.session_state["maghes_public_menu"] = "🏠 Menu Utama"
+    st.session_state["maghes_public_menu"] = "🗺️ Galeri Wilayah UP3"
 
 pending_schema = st.session_state.pop("pub_next_schema", None)
 if pending_schema and pending_schema in allowed_up3_schemas:
@@ -754,9 +754,45 @@ if st.session_state.pop("pub_open_up3_modal", False):
         allowed_schemas=allowed_up3_schemas,
     )
 
-# 1. MENU UTAMA (3-Card Hub persis Intranet)
-if menu == "🏠 Menu Utama":
-    render_public_mode_hub(LOGO_B64, allowed_up3_schemas, has_remote_pilot)
+# 0. LANDING PAGE: GALERI KESELURUHAN WILAYAH UP3 PLN UID JATENG (WAHH!)
+if menu == "🗺️ Galeri Wilayah UP3":
+    header_logo = f'<img class="header-logo" src="data:image/png;base64,{LOGO_B64}">' if LOGO_B64 else ""
+    unit_pill = (
+        f"{len(allowed_up3_schemas)} WILAYAH AKTIF"
+        if len(allowed_up3_schemas) > 1
+        else f"UNIT PENUGASAN: {UP3_PROFILES.get(active_schema, {}).get('name', active_schema.upper())}"
+    )
+    st.markdown(f"""
+    <div class="header-bar">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.8rem;">
+            <div style="display:flex; align-items:center;">
+                {header_logo}
+                <div class="title-section">
+                    <h1>🗺️ MAGHES — Eksplorasi Wilayah Kerja UP3 PLN UID Jawa Tengah</h1>
+                    <p>PILIH KARTU WILAYAH PENUGASAN ANDA UNTUK MEMBUKA MENU ANDALAN QA/QC &amp; MONITORING</p>
+                </div>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <span class="cmd-pill green">● PORTAL PUBLIK AKTIF</span>
+                <span class="cmd-pill">{unit_pill}</span>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+    render_up3_inline_gallery(
+        all_up3_schemas,
+        current_schema=active_schema,
+        allowed_schemas=allowed_up3_schemas,
+    )
+    render_footer("validator")
+    st.stop()
+
+# 1. MENU ANDALAN UP3 (3-Card Hub setelah memilih Wilayah UP3)
+if menu == "🏠 Menu UP3":
+    render_public_mode_hub(LOGO_B64, allowed_up3_schemas, has_remote_pilot, active_schema=active_schema)
+    if st.button("🗺️ Kembali ke Galeri Seluruh Wilayah UP3", key="hub_back_gallery"):
+        st.session_state["pub_next_view"] = "🗺️ Galeri Wilayah UP3"
+        st.rerun()
     render_footer("validator")
     st.stop()
 
@@ -765,8 +801,8 @@ if menu == "📊 Monitoring Bulanan":
     render_up3_hero_banner(active_schema, LOGO_B64)
     nav1, nav2, _ = st.columns([1.3, 1.6, 3])
     with nav1:
-        if st.button("🧭 Menu Utama", use_container_width=True, key="mon_nav_home"):
-            st.session_state["pub_next_view"] = "🏠 Menu Utama"
+        if st.button("🏠 Menu UP3", use_container_width=True, key="mon_nav_home"):
+            st.session_state["pub_next_view"] = "🏠 Menu UP3"
             st.rerun()
     with nav2:
         if st.button("📋 Buka Rapor Verifikasi", use_container_width=True, key="mon_nav_rep"):
@@ -781,8 +817,8 @@ if menu == "🚀 Verifikasi Mandiri":
     render_up3_hero_banner(active_schema, LOGO_B64)
     nav1, nav2, _ = st.columns([1.3, 1.6, 3])
     with nav1:
-        if st.button("🧭 Menu Utama", use_container_width=True, key="rem_nav_home"):
-            st.session_state["pub_next_view"] = "🏠 Menu Utama"
+        if st.button("🏠 Menu UP3", use_container_width=True, key="rem_nav_home"):
+            st.session_state["pub_next_view"] = "🏠 Menu UP3"
             st.rerun()
     with nav2:
         if st.button("📋 Buka Rapor Verifikasi", use_container_width=True, key="rem_nav_rep"):
@@ -797,8 +833,8 @@ if menu == "📨 Ajukan Verifikasi":
     render_up3_hero_banner(active_schema, LOGO_B64)
     nav1, nav2, _ = st.columns([1.3, 1.6, 3])
     with nav1:
-        if st.button("🧭 Menu Utama", use_container_width=True, key="sub_nav_home"):
-            st.session_state["pub_next_view"] = "🏠 Menu Utama"
+        if st.button("🏠 Menu UP3", use_container_width=True, key="sub_nav_home"):
+            st.session_state["pub_next_view"] = "🏠 Menu UP3"
             st.rerun()
     with nav2:
         if st.button("📋 Buka Rapor Verifikasi", use_container_width=True, key="sub_nav_rep"):
@@ -813,8 +849,8 @@ render_up3_hero_banner(active_schema, LOGO_B64)
 
 btn_c1, btn_c2, btn_c3, _ = st.columns([1.35, 1.75, 1.35, 2.2])
 with btn_c1:
-    if st.button("🧭 Menu Utama Validator", use_container_width=True, key="rep_nav_home"):
-        st.session_state["pub_next_view"] = "🏠 Menu Utama"
+    if st.button("🏠 Menu Andalan UP3", use_container_width=True, key="rep_nav_home"):
+        st.session_state["pub_next_view"] = "🏠 Menu UP3"
         st.rerun()
 with btn_c2:
     if st.button("🗺️ Ganti Wilayah UP3 (Pop-Up)", use_container_width=True, key="rep_nav_up3"):

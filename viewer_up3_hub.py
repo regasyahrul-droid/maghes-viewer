@@ -282,7 +282,7 @@ def format_ulp_pills_html(ulps: list, max_items: int = None) -> str:
 def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_prefix: str = "dlg", allowed_schemas: list = None):
     """Render grid kartu interaktif wilayah UP3 lengkap dengan foto, ULP, & karakteristik.
     Unit di luar allowed_schemas tetap tampil sebagai informasi tetapi tombol verifikasi terkunci."""
-    st.markdown("""
+    st.markdown(f"""
     <style>
     .up3-card-box {
         position: relative;
@@ -478,7 +478,7 @@ def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_p
                     ):
                         st.session_state["pub_next_schema"] = schema
                         st.session_state["pub_open_up3_modal"] = False
-                        st.session_state["pub_next_view"] = "📋 Lihat Verifikasi"
+                        st.session_state["pub_next_view"] = "🏠 Menu UP3"
                         st.rerun()
                 else:
                     st.button(
@@ -492,7 +492,7 @@ def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_p
 
 @st.dialog("🗺️ Pilih Wilayah Kerja UP3 — PLN UID Jawa Tengah", width="large")
 def open_up3_selector_dialog(schemas_list: list, current_schema: str = None, allowed_schemas: list = None):
-    st.markdown("""
+    st.markdown(f"""
     <style>
     div[data-testid="stDialog"] div[role="dialog"] {
         width: min(1260px, 95vw) !important;
@@ -579,32 +579,30 @@ def render_up3_hero_banner(schema: str, logo_b64: str, subtitle: str = ""):
     """, unsafe_allow_html=True)
 
 
-def render_public_mode_hub(logo_b64: str, allowed_schemas: list, has_remote_pilot: bool):
-    """Halaman Pemilihan Mode 2-Kartu saat baru membuka MAGHES Publik (persis MAGHES Intranet)."""
-    header_logo = f'<img class="header-logo" src="data:image/png;base64,{logo_b64}">' if logo_b64 else ""
-    unit_badge = (
-        f"{len(allowed_schemas)} WILAYAH UP3 AKTIF"
-        if len(allowed_schemas) > 1
-        else f"UNIT AKTIF: {UP3_PROFILES.get(allowed_schemas[0], {}).get('name', allowed_schemas[0].upper())}"
-        if allowed_schemas else "MODE VIEWER"
-    )
-    st.markdown(f"""
-    <div class="header-bar">
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.8rem;">
-            <div style="display:flex; align-items:center;">
-                {header_logo}
-                <div class="title-section">
-                    <h1>🛠️ MAGHES Validator — Pusat Kendali QA/QC Geospasial</h1>
-                    <p>PORTAL PUBLIK PLN UID JATENG &amp; DIY  ·  PILIH MODE KERJA VALIDATOR</p>
+def render_public_mode_hub(logo_b64: str, allowed_schemas: list, has_remote_pilot: bool, active_schema: str = None):
+    """Halaman 3 Kartu Menu Andalan setelah memilih wilayah UP3 (persis MAGHES Intranet)."""
+    if active_schema:
+        render_up3_hero_banner(active_schema, logo_b64)
+    else:
+        header_logo = f'<img class="header-logo" src="data:image/png;base64,{logo_b64}">' if logo_b64 else ""
+        st.markdown(f"""
+        <div class="header-bar">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.8rem;">
+                <div style="display:flex; align-items:center;">
+                    {header_logo}
+                    <div class="title-section">
+                        <h1>🛠️ MAGHES Validator — Pusat Kendali QA/QC Geospasial</h1>
+                        <p>PORTAL PUBLIK PLN UID JATENG &amp; DIY  ·  PILIH MENU ANDALAN</p>
+                    </div>
+                </div>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <span class="cmd-pill green">● QA ENGINE READY</span>
                 </div>
             </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                <span class="cmd-pill green">● QA ENGINE READY</span>
-                <span class="cmd-pill">{unit_badge}</span>
-            </div>
         </div>
-    </div>
+        """, unsafe_allow_html=True)
 
+    st.markdown(f"""
     <style>
     .val-hub-card {{
         position: relative;
@@ -759,9 +757,8 @@ def render_public_mode_hub(logo_b64: str, allowed_schemas: list, has_remote_pilo
             </div>
         </div>
         """, unsafe_allow_html=True)
-        if st.button("🗺️ Pilih Wilayah UP3 & Lihat Rapor →", key="pub_hub_btn_verif", type="primary", use_container_width=True):
+        if st.button("📋 Buka Rapor Hasil Verifikasi →", key="pub_hub_btn_verif", type="primary", use_container_width=True):
             st.session_state["pub_next_view"] = "📋 Lihat Verifikasi"
-            st.session_state["pub_open_up3_modal"] = True
             st.rerun()
 
     with c3:
