@@ -36,7 +36,7 @@ BG_VALIDATOR_B64 = load_b64(BG_VALIDATOR_PATH)
 # ==========================================
 from viewer_auth import load_accounts, authenticate
 from viewer_submissions import render_submission_portal, table_month, month_label
-from viewer_remote_qa import allowed_remote_schemas, render_remote_qa_portal
+from viewer_remote_qa import allowed_remote_schemas, render_remote_qa_portal, handle_email_approval_link
 
 UP3_NAMES = {
     "cilacap_5221": "Cilacap (5221)",

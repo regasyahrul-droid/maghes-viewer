@@ -1,13 +1,23 @@
-"""Self-service remote QA/QC trigger portal for MAGHES Public Viewer.
+"""Self-service remote QA/QC trigger portal with mandatory Tim UID Email Approval.
 
-UP3 users in pilot schemas (`cilacap_5221`, `sukoharjo_5223`) can pick an actual
-QGIS-uploaded table synced from intranet 10.4.2.6, trigger verification remotely,
-watch live progress bars, and open the published QA/QC report when finished.
+Workflow:
+  1. Pilot UP3 users (`cilacap_5221`, `sukoharjo_5223`) pick a live QGIS table
+     and click "Ajukan Izin Verifikasi Mandiri".
+  2. Job is stored with status `PENDING_APPROVAL` (worker 10.4.2.6 does NOT run it yet).
+  3. An HTML email with HMAC-SHA256 signed 1-click Approve / Reject buttons is
+     sent to Tim UID (`REVIEWER_EMAIL`).
+  4. Tim UID clicks Approve in email (or in the Admin web panel) -> status becomes
+     `QUEUED` -> worker 10.4.2.6 picks it up within 5s, computes locally, and publishes!
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
+import smtplib
 from datetime import datetime, timezone
+from email.message import EmailMessage
+from urllib.parse import urlencode
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -18,8 +28,10 @@ from sqlalchemy import bindparam, text
 from viewer_submissions import month_label, table_month
 
 DEFAULT_REMOTE_PILOT_SCHEMAS = ("cilacap_5221", "sukoharjo_5223")
+DEFAULT_PUBLIC_APP_URL = "https://maghes-validator.streamlit.app"
 HEAVY_LAYERS = {"pelanggan_app", "stltr", "sr", "pelanggan", "app"}
 SCHEMA_RE = re.compile(r"^[a-z]+_[0-9]{4}$")
+UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
 COOLDOWN_SECONDS = 120
 WIB = ZoneInfo("Asia/Jakarta")
 
@@ -40,11 +52,198 @@ def allowed_remote_schemas(role: str, user_schema: str) -> list[str]:
     return [s for s in assigned if s in pilot]
 
 
+def _public_base_url() -> str:
+    try:
+        val = str(st.secrets["PUBLIC_APP_URL"]).strip().rstrip("/")
+        if val:
+            return val
+    except Exception:
+        pass
+    return DEFAULT_PUBLIC_APP_URL
+
+
+def _mail_config():
+    try:
+        return (
+            str(st.secrets["GMAIL_SENDER"]).strip(),
+            str(st.secrets["GMAIL_APP_PASSWORD"]).strip(),
+            str(st.secrets["REVIEWER_EMAIL"]).strip(),
+        )
+    except Exception:
+        return None
+
+
+def _signing_secret() -> bytes:
+    for key in ("APPROVAL_SECRET", "GMAIL_APP_PASSWORD", "SUPABASE_DB_URL"):
+        try:
+            val = str(st.secrets[key]).strip()
+            if val:
+                return val.encode("utf-8")
+        except Exception:
+            continue
+    return b"maghes-fallback-secret"
+
+
+def make_approval_token(job_id: str, action: str) -> str:
+    msg = f"maghes-qa-v1:{job_id}:{action}".encode("utf-8")
+    return hmac.new(_signing_secret(), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def verify_approval_token(job_id: str, action: str, token: str) -> bool:
+    if action not in ("approve", "reject") or not UUID_RE.fullmatch(str(job_id)):
+        return False
+    expected = make_approval_token(str(job_id), action)
+    return hmac.compare_digest(str(token or ""), expected)
+
+
 def _fmt_wib(ts) -> str:
     if ts is None or pd.isna(ts):
         return "—"
     dt = pd.to_datetime(ts, utc=True).tz_convert(WIB)
     return dt.strftime("%d %b %Y, %H:%M WIB")
+
+
+def send_approval_email(engine, job_id: str, schema_name: str, table_name: str, layer_type: str, row_count: int, username: str, notes: str) -> bool:
+    cfg = _mail_config()
+    if not cfg:
+        return False
+    sender, app_password, reviewer = cfg
+    base_url = _public_base_url()
+    approve_url = f"{base_url}/?{urlencode({'qa_action': 'approve', 'job_id': job_id, 'token': make_approval_token(job_id, 'approve')})}"
+    reject_url = f"{base_url}/?{urlencode({'qa_action': 'reject', 'job_id': job_id, 'token': make_approval_token(job_id, 'reject')})}"
+
+    up3 = schema_name.rsplit("_", 1)[0].replace("_", " ").title()
+    lane_txt = "Jalur Layer Besar (±1-3 mnt)" if str(layer_type).lower() in HEAVY_LAYERS else "Jalur Cepat (±10-30 dtk)"
+    safe_notes = (notes or "-").strip()[:500]
+
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = reviewer
+    msg["Subject"] = f"[MAGHES APPROVAL] Izin Verifikasi Mandiri UP3 {up3} — {table_name}"
+    msg.set_content(
+        f"Permohonan Izin Verifikasi Mandiri MAGHES\n"
+        f"=========================================\n"
+        f"UP3          : {up3} ({schema_name})\n"
+        f"Tabel QGIS   : {table_name}\n"
+        f"Jenis Layer  : {str(layer_type).upper()} ({int(row_count):,} record · {lane_txt})\n"
+        f"Pengaju      : {username}\n"
+        f"Catatan UP3  : {safe_notes}\n\n"
+        f"SETUJUI & JALANKAN SEKARANG (1-Klik):\n{approve_url}\n\n"
+        f"TOLAK PENGAJUAN:\n{reject_url}\n\n"
+        f"Catatan: Komputasi tetap dijalankan aman di server intranet 10.4.2.6 setelah Anda menyetujui."
+    )
+    msg.add_alternative(
+        f"""
+        <div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;background:#0B1628;color:#E2E8F0;padding:24px;border-radius:14px;border:1px solid #1E3A5F;">
+          <h2 style="margin:0 0 8px 0;color:#38BDF8;">⚡ MAGHES — Persetujuan Verifikasi Mandiri</h2>
+          <p style="margin:0 0 18px 0;color:#94A3B8;font-size:14px;">Unit UP3 mengajukan eksekusi verifikasi QA/QC mandiri pada server intranet <b>10.4.2.6</b>.</p>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:14px;">
+            <tr><td style="padding:6px 0;color:#94A3B8;width:130px;">UP3</td><td style="padding:6px 0;font-weight:700;color:#F8FAFC;">{up3} ({schema_name})</td></tr>
+            <tr><td style="padding:6px 0;color:#94A3B8;">Tabel QGIS</td><td style="padding:6px 0;font-family:monospace;color:#7CC242;font-weight:700;">{table_name}</td></tr>
+            <tr><td style="padding:6px 0;color:#94A3B8;">Layer / Record</td><td style="padding:6px 0;color:#F8FAFC;">{str(layer_type).upper()} · {int(row_count):,} record ({lane_txt})</td></tr>
+            <tr><td style="padding:6px 0;color:#94A3B8;">Pengaju</td><td style="padding:6px 0;color:#F8FAFC;">{username}</td></tr>
+            <tr><td style="padding:6px 0;color:#94A3B8;">Catatan</td><td style="padding:6px 0;color:#CBD5E1;">{safe_notes}</td></tr>
+          </table>
+          <div style="margin:22px 0;">
+            <a href="{approve_url}" style="display:inline-block;background:#10B981;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;margin-right:10px;">✅ SETUJUI &amp; JALANKAN SEKARANG</a>
+            <a href="{reject_url}" style="display:inline-block;background:#EF4444;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;">❌ TOLAK</a>
+          </div>
+          <p style="font-size:12px;color:#64748B;margin-top:16px;">Tombol di atas diamankan dengan tanda tangan kriptografi HMAC-SHA256. Setelah Anda klik Setujui, server intranet 10.4.2.6 otomatis menjalankan verifikasi dalam ≤5 detik.</p>
+        </div>
+        """,
+        subtype="html",
+    )
+
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+            server.starttls()
+            server.login(sender, app_password)
+            server.send_message(msg)
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE public.maghes_qa_jobs SET approval_notified_at = now() WHERE id = :id"),
+                {"id": job_id},
+            )
+        return True
+    except Exception:
+        return False
+
+
+def _apply_decision(engine, job_id: str, action: str, approver: str, reason: str = "") -> tuple[bool, str, dict | None]:
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT id, schema_name, table_name, layer_type, requested_by, status "
+                "FROM public.maghes_qa_jobs WHERE id = :id"
+            ),
+            {"id": job_id},
+        ).mappings().first()
+        if not row:
+            return False, "Pengajuan tidak ditemukan di database.", None
+        if row["status"] != "PENDING_APPROVAL":
+            return False, f"Pengajuan ini sudah berstatus **{row['status']}** (tidak lagi menunggu persetujuan).", dict(row)
+
+        if action == "approve":
+            conn.execute(
+                text(
+                    "UPDATE public.maghes_qa_jobs "
+                    "SET status = 'QUEUED', approved_by = :by, approved_at = now(), updated_at = now(), "
+                    "    stage_msg = 'Disetujui Tim UID — menunggu engine intranet 10.4.2.6...' "
+                    "WHERE id = :id AND status = 'PENDING_APPROVAL'"
+                ),
+                {"id": job_id, "by": approver},
+            )
+            return True, f"Pengajuan `{row['schema_name']}.{row['table_name']}` **DISETUJUI**! Engine intranet `10.4.2.6` akan otomatis mengeksekusi dalam ≤5 detik.", dict(row)
+        else:
+            conn.execute(
+                text(
+                    "UPDATE public.maghes_qa_jobs "
+                    "SET status = 'REJECTED', approved_by = :by, approved_at = now(), finished_at = now(), updated_at = now(), "
+                    "    stage_msg = 'Pengajuan ditolak oleh Tim UID.', "
+                    "    rejection_reason = :reason, error_msg = :reason "
+                    "WHERE id = :id AND status = 'PENDING_APPROVAL'"
+                ),
+                {"id": job_id, "by": approver, "reason": reason or "Ditolak oleh Tim UID melalui email."},
+            )
+            return True, f"Pengajuan `{row['schema_name']}.{row['table_name']}` telah **DITOLAK**.", dict(row)
+
+
+def handle_email_approval_link(engine) -> bool:
+    """Process 1-click Approve/Reject links opened from Tim UID email before login."""
+    params = st.query_params
+    action = str(params.get("qa_action", "")).strip().lower()
+    job_id = str(params.get("job_id", "")).strip()
+    token = str(params.get("token", "")).strip()
+    if not action or not job_id:
+        return False
+
+    st.markdown("## ⚡ MAGHES — Konfirmasi Persetujuan Verifikasi Mandiri")
+    if not engine:
+        st.error("Database publik belum dikonfigurasi.")
+        return True
+    if not verify_approval_token(job_id, action, token):
+        st.error("❌ Link persetujuan tidak valid atau tanda tangan keamanan tidak cocok.")
+        if st.button("Kembali ke Halaman Login MAGHES"):
+            st.query_params.clear()
+            st.rerun()
+        return True
+
+    ok, msg, info = _apply_decision(engine, job_id, action, approver="Tim UID (via Email)")
+    if ok:
+        if action == "approve":
+            st.success(f"✅ {msg}")
+            st.info("Anda dapat menutup tab ini sekarang. Progres & rapor akan otomatis tampil di MAGHES Viewer untuk UP3.")
+        else:
+            st.warning(f"❌ {msg}")
+    else:
+        st.info(f"ℹ️ {msg}")
+
+    if info:
+        st.caption(f"UP3: `{info['schema_name']}` · Tabel: `{info['table_name']}` · Pengaju: `{info['requested_by']}`")
+    if st.button("🔓 Buka MAGHES Viewer", type="primary"):
+        st.query_params.clear()
+        st.rerun()
+    return True
 
 
 def _load_heartbeat(engine):
@@ -74,10 +273,11 @@ def _load_catalog(engine, schema_name: str) -> pd.DataFrame:
     )
 
 
-def _load_jobs(engine, schemas: list[str], limit: int = 25) -> pd.DataFrame:
+def _load_jobs(engine, schemas: list[str], limit: int = 30) -> pd.DataFrame:
     stmt = text(
         "SELECT id, schema_name, table_name, layer_type, lane, requested_by, status, "
         "       progress_pct, stage_msg, published_id, score_overall, total_record, "
+        "       notes, approved_by, approved_at, approval_notified_at, rejection_reason, "
         "       error_msg, created_at, started_at, finished_at, updated_at "
         "FROM public.maghes_qa_jobs "
         "WHERE schema_name IN :schemas "
@@ -86,11 +286,16 @@ def _load_jobs(engine, schemas: list[str], limit: int = 25) -> pd.DataFrame:
     return pd.read_sql(stmt, engine, params={"schemas": schemas, "lim": limit})
 
 
-def _enqueue_job(engine, schema_name: str, table_name: str, layer_type: str, username: str) -> str:
+def _enqueue_job(engine, schema_name: str, table_name: str, layer_type: str, row_count: int, username: str, notes: str, require_approval: bool) -> str:
     lane = "heavy" if str(layer_type).lower() in HEAVY_LAYERS else "fast"
     job_id = str(uuid4())
+    init_status = "PENDING_APPROVAL" if require_approval else "QUEUED"
+    init_stage = (
+        "Menunggu persetujuan Tim UID melalui email..."
+        if require_approval
+        else "Disetujui langsung oleh Tim UID — menunggu engine intranet 10.4.2.6..."
+    )
     with engine.begin() as conn:
-        # Check cooldown on recently completed identical table
         recent = conn.execute(
             text(
                 "SELECT finished_at FROM public.maghes_qa_jobs "
@@ -104,14 +309,15 @@ def _enqueue_job(engine, schema_name: str, table_name: str, layer_type: str, use
             if age < COOLDOWN_SECONDS:
                 wait_s = int(COOLDOWN_SECONDS - age)
                 raise ValueError(
-                    f"Tabel {table_name} baru saja selesai diverifikasi. Tunggu {wait_s} detik sebelum menjalankan ulang."
+                    f"Tabel {table_name} baru saja selesai diverifikasi. Tunggu {wait_s} detik sebelum mengajukan ulang."
                 )
 
         inserted = conn.execute(
             text(
                 "INSERT INTO public.maghes_qa_jobs "
-                "  (id, schema_name, table_name, layer_type, lane, requested_by, status, progress_pct, stage_msg) "
-                "VALUES (:id, :schema, :table, :ltype, :lane, :user, 'QUEUED', 0, 'Menunggu giliran di antrean engine intranet...') "
+                "  (id, schema_name, table_name, layer_type, lane, requested_by, status, progress_pct, stage_msg, notes, total_record, approved_by, approved_at) "
+                "VALUES (:id, :schema, :table, :ltype, :lane, :user, :status, 0, :stage, :notes, :rcnt, :app_by, "
+                "        CASE WHEN :status = 'QUEUED' THEN now() ELSE NULL END) "
                 "ON CONFLICT DO NOTHING RETURNING id"
             ),
             {
@@ -121,11 +327,16 @@ def _enqueue_job(engine, schema_name: str, table_name: str, layer_type: str, use
                 "ltype": layer_type or "unknown",
                 "lane": lane,
                 "user": username,
+                "status": init_status,
+                "stage": init_stage,
+                "notes": (notes or "").strip()[:500],
+                "rcnt": int(row_count or 0),
+                "app_by": None if require_approval else f"{username} (Admin UID)",
             },
         ).scalar_one_or_none()
         if inserted is None:
             raise ValueError(
-                f"Tabel {table_name} sedang berada di antrean atau sedang diproses engine intranet."
+                f"Tabel {table_name} sudah memiliki pengajuan aktif (Menunggu Approval / Antre / Sedang Diproses)."
             )
     return job_id
 
@@ -134,8 +345,7 @@ def _render_worker_badge(hb):
     if not hb:
         st.warning(
             "🟠 **Engine Intranet 10.4.2.6 belum terdeteksi.** "
-            "Pastikan `maghes_worker.py` sedang berjalan di server 10.4.2.6. "
-            "Anda tetap dapat memasukkan perintah ke antrean; proses akan berjalan otomatis begitu engine aktif."
+            "Pengajuan tetap dapat dikirim ke Tim UID; komputasi akan berjalan otomatis begitu disetujui & engine aktif."
         )
         return
     last_seen = pd.to_datetime(hb["last_seen_at"], utc=True)
@@ -150,54 +360,100 @@ def _render_worker_badge(hb):
     else:
         mins = max(1, age_sec // 60)
         st.warning(
-            f"🟠 **Engine Komputasi Intranet ({host}): STANDBY / OFFLINE** *(terakhir aktif {mins} menit lalu)*. "
-            "Perintah tetap dapat dimasukkan ke antrean dan akan dieksekusi otomatis saat engine menyala."
+            f"🟠 **Engine Komputasi Intranet ({host}): STANDBY / OFFLINE** *(terakhir aktif {mins} menit lalu)*."
         )
+
+
+def _render_admin_approval_queue(engine, schemas: list[str], admin_user: str):
+    try:
+        jobs_df = _load_jobs(engine, schemas, limit=30)
+    except Exception:
+        return
+    pending = jobs_df[jobs_df["status"] == "PENDING_APPROVAL"]
+    if pending.empty:
+        return
+    st.markdown("#### 🛡️ Menunggu Persetujuan Tim UID")
+    st.caption("Selain klik langsung dari email, Anda juga dapat menyetujui atau menolak pengajuan UP3 di sini:")
+    for _, job in pending.iterrows():
+        jid = str(job["id"])
+        with st.container(border=True):
+            c1, c2, c3 = st.columns([3.2, 1.1, 0.9])
+            with c1:
+                st.markdown(f"**`{job['schema_name']}.{job['table_name']}`** ({str(job['layer_type']).upper()} · {int(job['total_record'] or 0):,} rec)")
+                st.caption(f"Pengaju: `{job['requested_by']}` · {_fmt_wib(job['created_at'])} · Catatan: {job['notes'] or '-'}")
+            with c2:
+                if st.button("✅ Setujui", key=f"adm_app_{jid}", type="primary", use_container_width=True):
+                    ok, msg, _ = _apply_decision(engine, jid, "approve", approver=f"{admin_user} (Web UID)")
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.warning(msg)
+            with c3:
+                if st.button("❌ Tolak", key=f"adm_rej_{jid}", use_container_width=True):
+                    ok, msg, _ = _apply_decision(engine, jid, "reject", approver=f"{admin_user} (Web UID)", reason=f"Ditolak oleh {admin_user}")
+                    if ok:
+                        st.warning(msg)
+                        st.rerun()
+                    else:
+                        st.warning(msg)
 
 
 def _render_live_jobs_panel(engine, schemas: list[str]):
     try:
-        jobs_df = _load_jobs(engine, schemas, limit=25)
+        jobs_df = _load_jobs(engine, schemas, limit=30)
     except Exception:
         st.info("Tabel antrean `maghes_qa_jobs` belum diinisialisasi di Supabase.")
         return
 
     if jobs_df.empty:
-        st.info("Belum ada riwayat verifikasi mandiri untuk UP3 ini. Pilih tabel di atas lalu klik **Jalankan Verifikasi Sekarang**.")
+        st.info("Belum ada pengajuan atau riwayat verifikasi mandiri untuk UP3 ini.")
         return
 
-    active_df = jobs_df[jobs_df["status"].isin(["QUEUED", "RUNNING"])].copy()
+    active_df = jobs_df[jobs_df["status"].isin(["PENDING_APPROVAL", "QUEUED", "RUNNING"])].copy()
     if not active_df.empty:
-        st.markdown("#### ⚡ Proses Sedang Berjalan / Antrean Aktif")
+        st.markdown("#### ⚡ Pengajuan & Proses Aktif")
         for _, job in active_df.iterrows():
             status = str(job["status"])
             pct = max(0, min(100, int(job["progress_pct"] or 0)))
             lane_lbl = "🐘 Layer Besar" if job["lane"] == "heavy" else "⚡ Jalur Cepat"
-            badge = "🔵 RUNNING" if status == "RUNNING" else "🟡 QUEUED"
+            badge_map = {
+                "PENDING_APPROVAL": "🟠 MENUNGGU APPROVAL TIM UID",
+                "QUEUED": "🟡 DISETUJUI · ANTREAN ENGINE",
+                "RUNNING": "🔵 SEDANG DIHITUNG 10.4.2.6",
+            }
+            badge = badge_map.get(status, status)
             with st.container(border=True):
-                c1, c2 = st.columns([3, 1])
+                c1, c2 = st.columns([2.8, 1.4])
                 with c1:
                     st.markdown(f"**`{job['schema_name']}.{job['table_name']}`** ({str(job['layer_type']).upper()}) · {lane_lbl}")
-                    st.caption(f"{job['stage_msg']} · Diminta oleh `{job['requested_by']}` pada {_fmt_wib(job['created_at'])}")
+                    st.caption(f"{job['stage_msg']} · Pengaju: `{job['requested_by']}` ({_fmt_wib(job['created_at'])})")
                 with c2:
-                    st.markdown(f"<div style='text-align:right;font-weight:700;'>{badge} · {pct}%</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div style='text-align:right;font-weight:700;font-size:0.86rem;'>{badge} · {pct}%</div>", unsafe_allow_html=True)
                 st.progress(pct / 100.0)
 
-    history_df = jobs_df[jobs_df["status"].isin(["DONE", "FAILED", "CANCELLED"])].copy()
+    history_df = jobs_df[jobs_df["status"].isin(["DONE", "FAILED", "REJECTED", "CANCELLED"])].copy()
     if not history_df.empty:
         st.markdown("#### 📜 Riwayat Verifikasi Mandiri Terbaru")
         disp = pd.DataFrame(
             {
-                "Status": history_df["status"].map({"DONE": "✅ SELESAI", "FAILED": "❌ GAGAL", "CANCELLED": "⚪ BATAL"}).fillna(history_df["status"]),
+                "Status": history_df["status"].map({
+                    "DONE": "✅ SELESAI",
+                    "FAILED": "❌ GAGAL",
+                    "REJECTED": "🚫 DITOLAK UID",
+                    "CANCELLED": "⚪ BATAL",
+                }).fillna(history_df["status"]),
                 "UP3": history_df["schema_name"],
                 "Tabel": history_df["table_name"],
                 "Layer": history_df["layer_type"].astype(str).str.upper(),
                 "Record": history_df["total_record"].fillna(0).astype(int),
                 "Skor (%)": history_df["score_overall"].map(lambda v: f"{float(v):.1f}%" if pd.notna(v) else "—"),
-                "Oleh": history_df["requested_by"],
+                "Disetujui Oleh": history_df["approved_by"].fillna("—"),
                 "Selesai": history_df["finished_at"].map(_fmt_wib),
                 "Catatan": history_df.apply(
-                    lambda r: r["error_msg"] if r["status"] == "FAILED" else (f"Rapor #{int(r['published_id'])} tersedia di menu Lihat Verifikasi" if pd.notna(r["published_id"]) else "—"),
+                    lambda r: (r["rejection_reason"] or r["error_msg"] or "—")
+                    if r["status"] in ("FAILED", "REJECTED")
+                    else (f"Rapor #{int(r['published_id'])} tersedia di Lihat Verifikasi" if pd.notna(r["published_id"]) else "—"),
                     axis=1,
                 ),
             }
@@ -208,8 +464,8 @@ def _render_live_jobs_panel(engine, schemas: list[str]):
 def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
     st.markdown("### 🚀 Verifikasi Mandiri (Pilot Cilacap & Sukoharjo)")
     st.caption(
-        "Picu verifikasi QA/QC langsung dari MAGHES Internet. Komputasi tetap dijalankan secara aman di server "
-        "intranet PLN (`10.4.2.6`) menggunakan acuan standar otomatis, lalu hasilnya langsung tampil di menu **Lihat Verifikasi**."
+        "UP3 wajib mengajukan izin verifikasi mandiri terlebih dahulu. Begitu **Tim UID menyetujui lewat email (1-klik)**, "
+        "server intranet PLN (`10.4.2.6`) otomatis menjalankan verifikasi QA/QC dan menerbitkan rapornya ke menu **Lihat Verifikasi**."
     )
 
     schemas = allowed_remote_schemas(role, user_schema)
@@ -223,6 +479,9 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
     hb = _load_heartbeat(engine)
     _render_worker_badge(hb)
 
+    if role == "admin":
+        _render_admin_approval_queue(engine, schemas, username)
+
     selected_schema = (
         st.selectbox("1. Pilih UP3 (Pilot)", schemas, key="remote_qa_schema")
         if len(schemas) > 1
@@ -232,17 +491,11 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
     try:
         cat_df = _load_catalog(engine, selected_schema)
     except Exception:
-        st.warning(
-            "Katalog tabel `maghes_table_catalog` belum tersedia di Supabase. "
-            "Jalankan migrasi `migrations/20261203_remote_qa_jobs.sql` di Supabase SQL Editor terlebih dahulu."
-        )
+        st.warning("Katalog tabel `maghes_table_catalog` belum tersedia di Supabase.")
         return
 
     if cat_df.empty:
-        st.info(
-            f"Belum ada daftar tabel untuk `{selected_schema}` di katalog. "
-            "Pastikan `maghes_worker.py` di server `10.4.2.6` sudah berjalan agar daftar tabel QGIS tersinkron otomatis."
-        )
+        st.info(f"Belum ada daftar tabel untuk `{selected_schema}` di katalog.")
     else:
         cat_df["bulan"] = cat_df["table_name"].map(table_month)
         months = sorted(cat_df["bulan"].dropna().unique(), reverse=True)
@@ -274,28 +527,51 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
 
             meta = row_map[chosen_table]
             ltype = str(meta["layer_type"])
+            row_cnt = int(meta["row_count"] or 0)
             is_heavy = ltype.lower() in HEAVY_LAYERS
-            lane_info = "🐘 **Jalur Layer Besar** (estimasi ±1–3 menit)" if is_heavy else "⚡ **Jalur Cepat** (estimasi ±10–30 detik)"
+            lane_info = "🐘 **Jalur Layer Besar** (±1–3 mnt)" if is_heavy else "⚡ **Jalur Cepat** (±10–30 dtk)"
             st.caption(
-                f"Jenis Layer: **{ltype.upper()}** · Jumlah Record: **{int(meta['row_count'] or 0):,}** · "
+                f"Jenis Layer: **{ltype.upper()}** · Jumlah Record: **{row_cnt:,}** · "
                 f"{lane_info} · Verifikasi terakhir: **{_fmt_wib(meta['last_verified_at'])}**"
             )
 
-            if st.button("🚀 Jalankan Verifikasi Sekarang", type="primary", use_container_width=True, key="btn_trigger_remote_qa"):
+            notes = st.text_input(
+                "4. Catatan Pengajuan untuk Tim UID (opsional)",
+                placeholder="Contoh: Revisi ke-2 APP bulan November, sudah upload di QGIS.",
+                max_chars=300,
+                key="remote_qa_notes",
+            )
+
+            require_approval = role != "admin"
+            btn_label = (
+                "📨 Ajukan Izin Verifikasi Mandiri ke Tim UID (Approval Email)"
+                if require_approval
+                else "🚀 Jalankan Verifikasi Sekarang (Mode Admin UID)"
+            )
+            if st.button(btn_label, type="primary", use_container_width=True, key="btn_trigger_remote_qa"):
                 try:
-                    jid = _enqueue_job(engine, selected_schema, chosen_table, ltype, username)
-                    st.success(
-                        f"✅ Perintah verifikasi `{selected_schema}.{chosen_table}` masuk antrean (`{jid[:8]}`). "
-                        "Pantau progres live di bawah ini!"
-                    )
+                    jid = _enqueue_job(engine, selected_schema, chosen_table, ltype, row_cnt, username, notes, require_approval)
+                    if require_approval:
+                        mailed = send_approval_email(engine, jid, selected_schema, chosen_table, ltype, row_cnt, username, notes)
+                        if mailed:
+                            st.success(
+                                f"✅ Pengajuan `{selected_schema}.{chosen_table}` tersimpan (`{jid[:8]}`) dan **email persetujuan 1-klik telah terkirim ke Tim UID**. "
+                                "Begitu disetujui, engine `10.4.2.6` langsung mengeksekusi otomatis!"
+                            )
+                        else:
+                            st.warning(
+                                f"⚠️ Pengajuan tersimpan (`{jid[:8]}`), tetapi email otomatis belum terkirim. "
+                                "Tim UID tetap dapat menyetujuinya langsung dari panel Admin di halaman ini."
+                            )
+                    else:
+                        st.success(f"✅ Perintah verifikasi `{selected_schema}.{chosen_table}` langsung masuk antrean engine `10.4.2.6` (`{jid[:8]}`).")
                 except ValueError as exc:
                     st.warning(str(exc))
                 except Exception as exc:
-                    st.error(f"Gagal mengirim perintah ke antrean: {exc}")
+                    st.error(f"Gagal memproses pengajuan: {exc}")
 
     st.markdown("---")
 
-    # Auto-refresh live job monitor every 4 seconds when Streamlit supports @st.fragment
     if hasattr(st, "fragment"):
         @st.fragment(run_every="4s")
         def _auto_jobs():
