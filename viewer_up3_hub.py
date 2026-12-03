@@ -476,12 +476,9 @@ def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_p
                         use_container_width=True,
                         type="primary" if is_curr else "secondary",
                     ):
-                        st.session_state["qa_selected_up3"] = schema
-                        st.session_state["qa_requested_schema"] = schema
                         st.session_state["pub_next_schema"] = schema
-                        st.session_state.pop("qa_requested_table", None)
-                                st.session_state["pub_open_up3_modal"] = False
-                        st.session_state["pub_next_view"] = "Verifikasi QA/QC"
+                        st.session_state["pub_open_up3_modal"] = False
+                        st.session_state["pub_next_view"] = "📋 Lihat Verifikasi"
                         st.rerun()
                 else:
                     st.button(
