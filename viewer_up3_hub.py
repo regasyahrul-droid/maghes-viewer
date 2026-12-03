@@ -234,10 +234,10 @@ def get_up3_image_b64(schema_name: str) -> str:
     return ""
 
 
-def get_all_up3_schemas(users_db: dict) -> list:
+def get_all_up3_schemas(users_db: dict = None) -> list:
     """Kembalikan seluruh 12 UP3 + UP2D yang terdaftar di sistem."""
-    schemas_set = set()
-    for v in users_db.values():
+    schemas_set = set(UP3_PROFILES.keys())
+    for v in (users_db or {}).values():
         for s in v.get("schema", "").split(","):
             s = s.strip()
             if s and s != "master_jateng":
@@ -247,8 +247,8 @@ def get_all_up3_schemas(users_db: dict) -> list:
     return ordered
 
 
-def get_allowed_up3_schemas(role: str, assigned_schema: str, users_db: dict) -> list:
-    if role == "admin" or assigned_schema.strip() == "master_jateng":
+def get_allowed_up3_schemas(role: str, assigned_schema: str, users_db: dict = None) -> list:
+    if role == "admin" or assigned_schema.strip() in ("master_jateng", "all"):
         return get_all_up3_schemas(users_db)
     return [s.strip() for s in assigned_schema.split(",") if s.strip() and s.strip() != "master_jateng"]
 
