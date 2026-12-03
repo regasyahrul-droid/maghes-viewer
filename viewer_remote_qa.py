@@ -113,7 +113,6 @@ def send_approval_email(engine, job_id: str, schema_name: str, table_name: str, 
     reject_url = f"{base_url}/?{urlencode({'qa_action': 'reject', 'job_id': job_id, 'token': make_approval_token(job_id, 'reject')})}"
 
     up3 = schema_name.rsplit("_", 1)[0].replace("_", " ").title()
-    lane_txt = "Jalur Layer Besar (±1-3 mnt)" if str(layer_type).lower() in HEAVY_LAYERS else "Jalur Cepat (±10-30 dtk)"
     safe_notes = (notes or "-").strip()[:500]
 
     msg = EmailMessage()
@@ -125,7 +124,7 @@ def send_approval_email(engine, job_id: str, schema_name: str, table_name: str, 
         f"=========================================\n"
         f"UP3          : {up3} ({schema_name})\n"
         f"Tabel QGIS   : {table_name}\n"
-        f"Jenis Layer  : {str(layer_type).upper()} ({int(row_count):,} record · {lane_txt})\n"
+        f"Jenis Layer  : {str(layer_type).upper()} ({int(row_count):,} record)\n"
         f"Pengaju      : {username}\n"
         f"Catatan UP3  : {safe_notes}\n\n"
         f"SETUJUI & JALANKAN SEKARANG (1-Klik):\n{approve_url}\n\n"
@@ -140,7 +139,7 @@ def send_approval_email(engine, job_id: str, schema_name: str, table_name: str, 
           <table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:14px;">
             <tr><td style="padding:6px 0;color:#94A3B8;width:130px;">UP3</td><td style="padding:6px 0;font-weight:700;color:#F8FAFC;">{up3} ({schema_name})</td></tr>
             <tr><td style="padding:6px 0;color:#94A3B8;">Tabel QGIS</td><td style="padding:6px 0;font-family:monospace;color:#7CC242;font-weight:700;">{table_name}</td></tr>
-            <tr><td style="padding:6px 0;color:#94A3B8;">Layer / Record</td><td style="padding:6px 0;color:#F8FAFC;">{str(layer_type).upper()} · {int(row_count):,} record ({lane_txt})</td></tr>
+            <tr><td style="padding:6px 0;color:#94A3B8;">Layer / Record</td><td style="padding:6px 0;color:#F8FAFC;">{str(layer_type).upper()} · {int(row_count):,} record</td></tr>
             <tr><td style="padding:6px 0;color:#94A3B8;">Pengaju</td><td style="padding:6px 0;color:#F8FAFC;">{username}</td></tr>
             <tr><td style="padding:6px 0;color:#94A3B8;">Catatan</td><td style="padding:6px 0;color:#CBD5E1;">{safe_notes}</td></tr>
           </table>
@@ -355,7 +354,7 @@ def _render_worker_badge(hb):
     if age_sec <= 120 and str(hb.get("status", "")).upper() == "ONLINE":
         st.success(
             f"🟢 **Engine Komputasi Intranet ({host}): ONLINE** · "
-            f"Sinkron {age_sec} detik lalu · Proses aktif: **{active}/2 jalur** *(1 Jalur Cepat + 1 Jalur Layer Besar)*"
+            f"Sinkron {age_sec} detik lalu · Proses aktif: **{active}/2**"
         )
     else:
         mins = max(1, age_sec // 60)
@@ -426,7 +425,7 @@ def _render_live_jobs_panel(engine, schemas: list[str]):
             with st.container(border=True):
                 c1, c2 = st.columns([2.8, 1.4])
                 with c1:
-                    st.markdown(f"**`{job['schema_name']}.{job['table_name']}`** ({str(job['layer_type']).upper()}) · {lane_lbl}")
+                    st.markdown(f"**`{job['schema_name']}.{job['table_name']}`** ({str(job['layer_type']).upper()})")
                     st.caption(f"{job['stage_msg']} · Pengaju: `{job['requested_by']}` ({_fmt_wib(job['created_at'])})")
                 with c2:
                     st.markdown(f"<div style='text-align:right;font-weight:700;font-size:0.86rem;'>{badge} · {pct}%</div>", unsafe_allow_html=True)
@@ -528,11 +527,9 @@ def render_remote_qa_portal(engine, username: str, role: str, user_schema: str):
             meta = row_map[chosen_table]
             ltype = str(meta["layer_type"])
             row_cnt = int(meta["row_count"] or 0)
-            is_heavy = ltype.lower() in HEAVY_LAYERS
-            lane_info = "🐘 **Jalur Layer Besar** (±1–3 mnt)" if is_heavy else "⚡ **Jalur Cepat** (±10–30 dtk)"
             st.caption(
                 f"Jenis Layer: **{ltype.upper()}** · Jumlah Record: **{row_cnt:,}** · "
-                f"{lane_info} · Verifikasi terakhir: **{_fmt_wib(meta['last_verified_at'])}**"
+                f"Verifikasi terakhir: **{_fmt_wib(meta['last_verified_at'])}**"
             )
 
             notes = st.text_input(
