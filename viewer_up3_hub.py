@@ -282,7 +282,7 @@ def format_ulp_pills_html(ulps: list, max_items: int = None) -> str:
 def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_prefix: str = "dlg", allowed_schemas: list = None):
     """Render grid kartu interaktif wilayah UP3 lengkap dengan foto, ULP, & karakteristik.
     Unit di luar allowed_schemas tetap tampil sebagai informasi tetapi tombol verifikasi terkunci."""
-    st.markdown(f"""
+    st.markdown("""
     <style>
     .up3-card-box {
         position: relative;
@@ -492,7 +492,7 @@ def _render_up3_cards_grid(schemas_list: list, current_schema: str = None, key_p
 
 @st.dialog("🗺️ Pilih Wilayah Kerja UP3 — PLN UID Jawa Tengah", width="large")
 def open_up3_selector_dialog(schemas_list: list, current_schema: str = None, allowed_schemas: list = None):
-    st.markdown(f"""
+    st.markdown("""
     <style>
     div[data-testid="stDialog"] div[role="dialog"] {
         width: min(1260px, 95vw) !important;
